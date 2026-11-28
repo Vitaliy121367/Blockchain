@@ -362,7 +362,30 @@ namespace Blockchain.Service
         {
             return _balanceService.GetBalance(address, Chain);
         }
-        private decimal GetCurrentReward()
+
+
+        public decimal GetTotalCreatedCoins()
+        {
+            decimal totalCoins = 0;
+
+            foreach (var block in Chain)
+            {
+                foreach (var transaction in block.Transaction)
+                {
+                    if (transaction == null)
+                        continue;
+
+                    if (transaction.From == "COINBASE")
+                    {
+                        totalCoins += transaction.Amount;
+                    }
+                }
+            }
+
+            return totalCoins;
+        }
+
+        public decimal GetCurrentReward()
         {
             decimal reward = _miningReward;
 

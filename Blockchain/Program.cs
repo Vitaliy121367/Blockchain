@@ -30,6 +30,7 @@ namespace Blockchain
                 Console.WriteLine("7. Create Wallet");
                 Console.WriteLine("8. Display Wallets");
                 Console.WriteLine("9. Print Transaction History");
+                Console.WriteLine("10. Mining Statistics");
                 Console.WriteLine("0. Exit");
 
                 var enter = Console.ReadLine();
@@ -99,6 +100,10 @@ namespace Blockchain
                         Console.Write("Enter wallet id: ");
                         int idWallet = Int32.Parse(Console.ReadLine());
                         displayService.PrintTransactionHistory(blockChainService, wallets[idWallet]);
+                        break;
+
+                    case "10":
+                        Console.WriteLine($"Total coins created: {blockChainService.GetTotalCreatedCoins()}");
                         break;
 
                     case "0":
