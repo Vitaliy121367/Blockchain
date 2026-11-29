@@ -41,7 +41,7 @@ namespace Blockchain.Models
 
         public override string ToString()
         {
-            return $"Transaction Id: {Id}, From: {From}, To: {To}, Amount: {Amount}, Timestamp: {Timestamp}";
+            return $"Transaction Id: {Id}, From: {From}, To: {To}, Amount: {Amount}, Timestamp: {Timestamp}, Time Remaining: {Math.Max( 0,(Timestamp.AddSeconds(60) - DateTime.UtcNow).TotalSeconds)}";
         }
 
         public byte[] GetDataToSign()

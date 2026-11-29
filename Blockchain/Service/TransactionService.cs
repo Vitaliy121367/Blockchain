@@ -68,22 +68,22 @@ namespace Blockchain.Service
             return (true, string.Empty);
         }
 
-        public (bool isValid, string errorMessage) ValidBalance(Transaction transaction, List<Block> chain, List<Transaction> mempol)
+        public (bool isValid, string errorMessage) ValidBalance( Transaction transaction, List<Block> chain, List<Transaction> mempol)
         {
             if (transaction.isCoinBase)
-            {
                 return (true, string.Empty);
-            }
-            if (!_balanceService.HasSufficientBalance(transaction.From, transaction.Amount, chain, mempol))
+
+            var validationResult = ValidTransaction(transaction);
+
+            if (!validationResult.isValid)
+                return validationResult;
+
+            if (!_balanceService.HasSufficientBalance( transaction.From, transaction.Amount, chain, mempol))
             {
                 return (false, "Insufficient balance for the transaction.");
             }
-            var validationResult = ValidTransaction(transaction);
-            if (!validationResult.isValid)
-            {
-                return validationResult;
-            }
-            return (true, string.Empty);            
+
+            return (true, string.Empty);
         }
     }
 }

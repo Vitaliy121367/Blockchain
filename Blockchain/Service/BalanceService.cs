@@ -28,6 +28,11 @@ namespace Blockchain.Service
         }
         public bool HasSufficientBalance(string address, decimal amount, List<Block> chain, List<Transaction> mempol)
         {
+            return GetAvailableBalance(address, chain, mempol) >= amount;
+        }
+
+        public decimal GetAvailableBalance(string address, List<Block> chain, List<Transaction> mempol)
+        {
             var balance = GetBalance(address, chain);
             foreach (var item in mempol)
             {
@@ -36,7 +41,7 @@ namespace Blockchain.Service
                     balance -= item.Amount;
                 }
             }
-            return balance >= amount;
+            return balance;
         }
     }
 }

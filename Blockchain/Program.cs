@@ -76,7 +76,7 @@ namespace Blockchain
                     case "8":
                         for (int i = 0; i < wallets.Count; i++)
                         {
-                            Console.WriteLine($"Wallet id {i}, Name: {wallets[i].Name}, Address: {wallets[i].Address}, Balance: {balanceService.GetBalance(wallets[i].Address, blockChainService.Chain)}");
+                            Console.WriteLine($"Wallet id {i}, Name: {wallets[i].Name}, Address: {wallets[i].Address}, Available balance: {blockChainService.GetAvailableBalance(wallets[i].Address)}");
                         }
                         break;
 

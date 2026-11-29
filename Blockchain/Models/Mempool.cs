@@ -23,6 +23,7 @@ namespace Blockchain.Models
 
         public (bool isValid, string errorMessage) AddTransaction(Transaction transaction)
         {
+            ClearExpiredTransactions();
             var validationResult = _transactionService.ValidTransaction(transaction);
             if (!validationResult.isValid)
             {
@@ -37,6 +38,7 @@ namespace Blockchain.Models
         }
         public List<Transaction> PeekTransactions(int max)
         {
+            ClearExpiredTransactions();
             List<Transaction> peekTransactions = new List<Transaction>();
             HashSet<string> senders = new HashSet<string>();
 
@@ -71,6 +73,12 @@ namespace Blockchain.Models
         {
             var idsToRemove = new HashSet<string>(transactions.Select(t => t.Id));
             _transactions.RemoveAll(t => idsToRemove.Contains(t.Id));
+        }
+
+        public void ClearExpiredTransactions()
+        {
+            List<Transaction> oldTransactions = _transactions.Where(t => DateTime.UtcNow - t.Timestamp > TimeSpan.FromSeconds(60)).ToList();
+            RemoveTransaction(oldTransactions);
         }
     }
 }

@@ -29,6 +29,7 @@ namespace Blockchain.Service
             _miningService = new MiningService();
             _transactionService = new TransactionService();
             _walletService = new WalletService();
+            _balanceService = new BalanceService();
             Mempool = new Mempool(_transactionService);     
         }
 
@@ -57,39 +58,56 @@ namespace Blockchain.Service
 
         public async Task AddBlock(List<Transaction> transactions)
         {
-            foreach(var tx in transactions)
+            var selectedIds = transactions
+                .Select(t => t.Id)
+                .ToHashSet();
+
+            var pendingNotIncluded = Mempool.Pending
+                .Where(t => !selectedIds.Contains(t.Id))
+                .ToList();
+
+            var acceptedTransactions = new List<Transaction>();
+
+            foreach (var tx in transactions)
             {
-                var isValid = _transactionService.ValidTransaction(tx);
-                if (!isValid.isValid)
-                {
-                    throw new ArgumentException($"Invalid transaction: {isValid.errorMessage}");
-                }
-                var balanceCheck = _transactionService.ValidBalance(tx, Chain, Mempool.Pending.ToList());
+                var reservations = pendingNotIncluded
+                    .Concat(acceptedTransactions)
+                    .ToList();
+
+                var balanceCheck = _transactionService.ValidBalance( tx, Chain, reservations );
+
                 if (!balanceCheck.isValid)
                 {
                     throw new ArgumentException($"Invalid transaction: {balanceCheck.errorMessage}");
                 }
+
+                if (!tx.isCoinBase)
+                {
+                    acceptedTransactions.Add(tx);
+                }
             }
 
-            var transactionCopy = new List<Transaction>(transactions);
-            // var coinBaseTransaction = Transaction.CreateCoinBaseTransaction(minerAddress, GetCurrentReward());
-            // transactionCopy.Insert(0, coinBaseTransaction);
             var lastBlock = Chain[Chain.Count - 1];
+
             var newBlock = new Block
             {
                 Index = lastBlock.Index + 1,
-                Transaction = transactionCopy,
+                Transaction = new List<Transaction>(transactions),
                 PreviousHash = lastBlock.Hash,
                 TimeStamp = DateTime.UtcNow,
                 DifficultyAtMining = _difficulty
             };
+
             await _miningService.AsyncMineBlock(newBlock, _difficulty);
+
             Chain.Add(newBlock);
+
             AdjustDifficulty();
         }
 
         public async Task MineBlock(string minerAddress)
         {
+            Mempool.ClearExpiredTransactions();
             var pendingTransactions = Mempool.PeekTransactions(maxTransactionsPerBlock);
 
             var transactionsToMine = new List<Transaction>();
@@ -350,6 +368,12 @@ namespace Blockchain.Service
         public decimal GetBalance(string address)
         {
             return _balanceService.GetBalance(address, Chain);
+        }
+
+        public decimal GetAvailableBalance(string address)
+        {
+            Mempool.ClearExpiredTransactions();
+            return _balanceService.GetAvailableBalance(address, Chain, Mempool.Pending.ToList());
         }
 
 
