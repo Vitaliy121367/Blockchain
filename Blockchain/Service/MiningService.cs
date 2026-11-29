@@ -62,7 +62,6 @@ namespace Blockchain.Service
                         Index = block.Index,
                         PreviousHash = block.PreviousHash,
                         TimeStamp = block.TimeStamp,
-                        Author = block.Author,
                         Transaction = block.Transaction,
                         Nonce = nonce,
                         DifficultyAtMining = block.DifficultyAtMining

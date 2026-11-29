@@ -8,7 +8,6 @@ namespace Blockchain.Models
     {
         public int Index { get; set; }
         public string Hash { get; set; }
-        public string Author { get; set; }
         public List<Transaction> Transaction { get; set; }
         public string PreviousHash { get; set; }
         public DateTime TimeStamp { get; set; }

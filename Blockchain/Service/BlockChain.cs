@@ -1,6 +1,7 @@
 ﻿using Blockchain.Models;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text;
 using static System.Runtime.InteropServices.JavaScript.JSType;
 
@@ -12,12 +13,14 @@ namespace Blockchain.Service
         public readonly decimal _targetBlockTime = 10; // Target block time in seconds
         public readonly int _adjustEveryNBlocks = 3; // Number of blocks after which difficulty is adjusted
         private readonly decimal _miningReward = 10;
+        private readonly int maxTransactionsPerBlock = 3;
         public List<Block> Chain { get; set; }
         private readonly HashingService _hashingService;
         private readonly MiningService _miningService;
         private readonly TransactionService _transactionService;
         private readonly WalletService _walletService;
         private readonly BalanceService _balanceService;
+        public Mempool Mempool { get; private set; }
 
         private BlockChain()
         {
@@ -26,6 +29,7 @@ namespace Blockchain.Service
             _miningService = new MiningService();
             _transactionService = new TransactionService();
             _walletService = new WalletService();
+            Mempool = new Mempool(_transactionService);     
         }
 
         public static async Task<BlockChain> CreateAsync()
@@ -43,7 +47,6 @@ namespace Blockchain.Service
             {
                 Index = 0,
                 Transaction = new List<Transaction>(),
-                Author = "Genesis",
                 PreviousHash = "0",
                 TimeStamp = DateTime.UtcNow,
             };
@@ -52,58 +55,30 @@ namespace Blockchain.Service
             Chain.Add(genesisBlock);
         }
 
-        public async Task AddBlock(List<Transaction> transactions, string author, string minerAddress, List<Transaction> mempol)
+        public async Task AddBlock(List<Transaction> transactions)
         {
-            bool error = false;
-
-            var duplicateIds = transactions.Where(tx => tx != null).GroupBy(tx => tx.Id).Where(g => g.Count() > 1).Select(g => g.Key);
-
-            foreach (var id in duplicateIds)
+            foreach(var tx in transactions)
             {
-                Console.WriteLine($"Transaction ID {id} is duplicated in the new block.");
-                error = true;
-            }
-
-            foreach (var tx in transactions)
-            {
-                if (tx == null)
-                    continue;
-
-                bool alreadyExists = Chain.SelectMany(b => b.Transaction).Any(t => t.Id == tx.Id);
-
-                if (alreadyExists)
-                {
-                    Console.WriteLine($"Transaction ID {tx.Id} already exists in Blockchain.");
-                    error = true;
-                }
                 var isValid = _transactionService.ValidTransaction(tx);
                 if (!isValid.isValid)
                 {
-                    Console.WriteLine($"Transaction ID {tx.Id} not valid");
-                    error = true;
+                    throw new ArgumentException($"Invalid transaction: {isValid.errorMessage}");
                 }
-                var balanceCheck = _transactionService.ValidBalance(tx, Chain, mempol.Where(t=>t.Id!=tx.Id).ToList());
+                var balanceCheck = _transactionService.ValidBalance(tx, Chain, Mempool.Pending.ToList());
                 if (!balanceCheck.isValid)
                 {
-                    Console.WriteLine($"Invalid Transaction: {balanceCheck.errorMessage}");
-                    error = true;
+                    throw new ArgumentException($"Invalid transaction: {balanceCheck.errorMessage}");
                 }
-            }
-
-            if (error)
-            {
-                return;
             }
 
             var transactionCopy = new List<Transaction>(transactions);
-            var coinBaseTransaction = Transaction.CreateCoinBaseTransaction(minerAddress, GetCurrentReward());
-            transactionCopy.Insert(0, coinBaseTransaction);
+            // var coinBaseTransaction = Transaction.CreateCoinBaseTransaction(minerAddress, GetCurrentReward());
+            // transactionCopy.Insert(0, coinBaseTransaction);
             var lastBlock = Chain[Chain.Count - 1];
             var newBlock = new Block
             {
                 Index = lastBlock.Index + 1,
                 Transaction = transactionCopy,
-                Author = author,
                 PreviousHash = lastBlock.Hash,
                 TimeStamp = DateTime.UtcNow,
                 DifficultyAtMining = _difficulty
@@ -112,6 +87,20 @@ namespace Blockchain.Service
             Chain.Add(newBlock);
             AdjustDifficulty();
         }
+
+        public async Task MineBlock(string minerAddress)
+        {
+            var pendingTransactions = Mempool.PeekTransactions(maxTransactionsPerBlock);
+
+            var transactionsToMine = new List<Transaction>();
+            var coinbaseTransaction = Transaction.CreateCoinBaseTransaction(minerAddress,_miningReward);
+
+            transactionsToMine.Add(coinbaseTransaction);
+            transactionsToMine.AddRange(pendingTransactions);
+            await AddBlock(transactionsToMine);
+            Mempool.RemoveTransaction(pendingTransactions);
+        }
+
         private void AdjustDifficulty()
         {
             var rexentBlock = Chain.Where(b => b.Index > 0).TakeLast(_adjustEveryNBlocks).ToList();

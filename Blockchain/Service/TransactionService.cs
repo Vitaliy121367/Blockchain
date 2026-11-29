@@ -19,6 +19,7 @@ namespace Blockchain.Service
             if (!valid.isValid)
             {
                 Console.WriteLine(valid.errorMessage);
+                return null;
             }
 
             return tx;
@@ -26,6 +27,10 @@ namespace Blockchain.Service
 
         public (bool isValid, string errorMessage) ValidTransaction(Transaction transaction)
         {
+            if (transaction.isCoinBase)
+            {
+                return (true, string.Empty);
+            }
             if (string.IsNullOrWhiteSpace(transaction.From))
             {
                 return (false, $"Sender is required transaction {transaction.Id}");

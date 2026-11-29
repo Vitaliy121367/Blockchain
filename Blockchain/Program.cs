@@ -11,7 +11,6 @@ namespace Blockchain
         {
             var blockChainService = await BlockChain.CreateAsync();
             var displayService = new DisplayService();
-            var tempListTransaction = new List<Transaction>();
             var transactionService = new TransactionService();
             var balanceService = new BalanceService();
 
@@ -26,7 +25,6 @@ namespace Blockchain
                 Console.WriteLine("3. Display Chain");
                 Console.WriteLine("4. Display Transaction");
                 Console.WriteLine("5. Chain Valid");
-                Console.WriteLine("6. Add 10 Blocks");
                 Console.WriteLine("7. Create Wallet");
                 Console.WriteLine("8. Display Wallets");
                 Console.WriteLine("9. Print Transaction History");
@@ -40,8 +38,7 @@ namespace Blockchain
                     case "1":
                         Console.Write("Enter wallet id miner: ");
                         int miner = Int32.Parse(Console.ReadLine());
-                        await blockChainService.AddBlock(tempListTransaction, "author", wallets[miner].Address, tempListTransaction);
-                        tempListTransaction.Clear();
+                        await blockChainService.MineBlock(wallets[miner].Address);
                         break;
 
                     case "2":
@@ -53,7 +50,7 @@ namespace Blockchain
                         decimal amount = decimal.Parse(Console.ReadLine());
                         Console.Write("Enter wallet id: ");
                         int walletId = Int32.Parse(Console.ReadLine());
-                        tempListTransaction.Add(transactionService.CreateTransaction(wallets[from].Address, wallets[to].Address, amount, wallets[walletId]));
+                        blockChainService.Mempool.AddTransaction(transactionService.CreateTransaction(wallets[from].Address, wallets[to].Address, amount, wallets[walletId]));
                         break;
 
                     case "3":
@@ -61,24 +58,11 @@ namespace Blockchain
                         break;
 
                     case "4":
-                        foreach (var item in tempListTransaction)
-                        {
-                            Console.WriteLine(item);
-                        }
+                        displayService.DisplayMempool(blockChainService.Mempool.Pending.ToList());
                         break;
 
                     case "5":
                         Console.WriteLine(blockChainService.IsChainValid());
-                        break;
-
-                    case "6":
-                        Console.Write("Enter wallet id miner: ");
-                        int minerId = Int32.Parse(Console.ReadLine());
-                        for (int i = 0; i < 10; i++)
-                        {
-                            await blockChainService.AddBlock(tempListTransaction, $"author {i + 1}", wallets[minerId].Address, tempListTransaction);
-                            tempListTransaction.Clear();
-                        }
                         break;
 
                     case "7":

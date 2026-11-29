@@ -11,7 +11,7 @@ namespace Blockchain.Service
         public string ComputeBlockHash(Block block)
         {
             var stringTransactionRaw = string.Concat(block.Transaction.Select(t => t.ToRawString()));
-            var dataToHash = $"{block.Index}{block.PreviousHash}{block.TimeStamp}{block.Author}{stringTransactionRaw}{block.Nonce}{block.DifficultyAtMining}"; 
+            var dataToHash = $"{block.Index}{block.PreviousHash}{block.TimeStamp}{stringTransactionRaw}{block.Nonce}{block.DifficultyAtMining}"; 
             return ComputeHash(dataToHash);
         }
         private string ComputeHash(string data)

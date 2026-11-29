@@ -13,7 +13,6 @@ namespace Blockchain.Service
             {
                 Console.WriteLine($"Index: {block.Index}");
                 Console.WriteLine($"Hash: {block.Hash}");
-                Console.WriteLine($"Author: {block.Author}");
                 Console.WriteLine($"Transaction:");
                 foreach (var item in block.Transaction)
                 {
@@ -30,7 +29,6 @@ namespace Blockchain.Service
         {
             Console.WriteLine($"Index: {block.Index}");
             Console.WriteLine($"Hash: {block.Hash}");
-            Console.WriteLine($"Author: {block.Author}");
             Console.WriteLine($"Transaction:");
             foreach (var item in block.Transaction)
             {
@@ -53,6 +51,15 @@ namespace Blockchain.Service
                         Console.WriteLine(item);
                     }
                 }
+            }
+        }
+
+        public void DisplayMempool(List<Transaction> mempool)
+        {
+            Console.WriteLine("Pending Transactions in Mempool:");
+            foreach (var transaction in mempool)
+            {
+                Console.WriteLine(transaction);
             }
         }
     }
