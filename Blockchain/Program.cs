@@ -29,6 +29,8 @@ namespace Blockchain
                 Console.WriteLine("8. Display Wallets");
                 Console.WriteLine("9. Print Transaction History");
                 Console.WriteLine("10. Mining Statistics");
+                Console.WriteLine("11. Add 5 transactions to Mempool");
+                Console.WriteLine("12. Verify Transaction in Chain Test");
                 Console.WriteLine("0. Exit");
 
                 var enter = Console.ReadLine();
@@ -50,7 +52,9 @@ namespace Blockchain
                         decimal amount = decimal.Parse(Console.ReadLine());
                         Console.Write("Enter wallet id: ");
                         int walletId = Int32.Parse(Console.ReadLine());
-                        blockChainService.Mempool.AddTransaction(transactionService.CreateTransaction(wallets[from].Address, wallets[to].Address, amount, wallets[walletId]));
+                        Console.Write("Enter fee: ");
+                        decimal fee = decimal.Parse(Console.ReadLine());
+                        blockChainService.Mempool.AddTransaction(transactionService.CreateTransaction(wallets[from].Address, wallets[to].Address, amount, wallets[walletId], fee));
                         break;
 
                     case "3":
@@ -89,6 +93,67 @@ namespace Blockchain
                     case "10":
                         Console.WriteLine($"Total coins created: {blockChainService.GetTotalCreatedCoins()}");
                         break;
+
+                    case "11":
+
+                        for (int i = 1; i <= 2; i++)
+                        {
+                            var wallet = walletService.CreateWallet($"Wallet{i}");
+                            wallets.Add(wallet);
+
+                            Console.WriteLine($"Wallet ID: {i - 1}, Name: {wallet.Name}, Address: {wallet.Address}");
+                        }
+                        await blockChainService.MineBlock(wallets[0].Address);
+
+                        Console.WriteLine("\n5 wallets successfully created!");
+
+                        int[] fees = { 3, 5, 1, 8, 2, 9, 4, 7, 6 };
+                        for (int i = 0; i < 9; i++)
+                        {
+                            try
+                            {
+                                var transaction = transactionService.CreateTransaction(
+                                    wallets[0].Address,  
+                                    wallets[1].Address, 
+                                    1,                   
+                                    wallets[0],
+                                    fees[i]
+                                );
+
+                                blockChainService.Mempool.AddTransaction(transaction);
+
+                                Console.WriteLine($"Transaction {i} added!");
+                            }
+                            catch (Exception ex)
+                            {
+                                Console.WriteLine($"Transaction {i} error: {ex.Message}");
+                            }
+                        }
+
+                        Console.WriteLine("Finished adding transactions!");
+                        break;
+
+                    case "12":
+                        var block = blockChainService.Chain[2];
+
+                        if (block == null)
+                        {
+                            Console.WriteLine("No transactions in blockchain!");
+                            break;
+                        }
+
+                        string txId = block.Transaction[0].Id;
+
+                        Console.WriteLine($"Testing Transaction ID: {txId}");
+
+                        bool result = blockChainService.VerifyTransactionInChain(txId);
+
+                        Console.WriteLine(result
+                            ? "Transaction verified successfully!"
+                            : "Transaction verification failed!");
+
+                        break;
+
 
                     case "0":
                         return;

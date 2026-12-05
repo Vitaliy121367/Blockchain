@@ -36,39 +36,20 @@ namespace Blockchain.Models
             _transactions.Add(transaction);
             return (true, null);
         }
+
         public List<Transaction> PeekTransactions(int max)
         {
             ClearExpiredTransactions();
-            List<Transaction> peekTransactions = new List<Transaction>();
-            HashSet<string> senders = new HashSet<string>();
 
-            if (_transactions.Count == 0 || max <= 0)
-                return peekTransactions;
+            if (max <= 0)
+                return new List<Transaction>();
 
-            foreach (var item in _transactions)
-            {
-                if (senders.Add(item.From))
-                {
-                    peekTransactions.Add(item);
-                }
-
-                if (peekTransactions.Count >= max)
-                    break;
-            }
-
-            foreach (var item in _transactions)
-            {
-                if (peekTransactions.Count == max)
-                    break;
-
-                if (!peekTransactions.Contains(item))
-                {
-                    peekTransactions.Add(item);
-                }
-            }
-
-            return peekTransactions;
+            return _transactions
+                .OrderByDescending(t => t.Fee)
+                .Take(max)
+                .ToList();
         }
+
         public void RemoveTransaction(List<Transaction> transactions)
         {
             var idsToRemove = new HashSet<string>(transactions.Select(t => t.Id));

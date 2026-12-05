@@ -21,6 +21,7 @@ namespace Blockchain.Service
                 Console.WriteLine($"Previous Hash: {block.PreviousHash}");
                 Console.WriteLine($"Timestamp: {block.TimeStamp}");
                 Console.WriteLine($"DifficultyAtMining: {block.DifficultyAtMining}");
+                Console.WriteLine($"MerkleRoot: {block.MerkleRoot}");
                 Console.WriteLine($"Nonce: {block.Nonce}");
                 Console.WriteLine(new string('-', 50));
             }

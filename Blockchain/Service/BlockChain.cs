@@ -20,6 +20,7 @@ namespace Blockchain.Service
         private readonly TransactionService _transactionService;
         private readonly WalletService _walletService;
         private readonly BalanceService _balanceService;
+        private readonly MerkleService _merkleService;
         public Mempool Mempool { get; private set; }
 
         private BlockChain()
@@ -30,7 +31,8 @@ namespace Blockchain.Service
             _transactionService = new TransactionService();
             _walletService = new WalletService();
             _balanceService = new BalanceService();
-            Mempool = new Mempool(_transactionService);     
+            Mempool = new Mempool(_transactionService);
+            _merkleService = new MerkleService();
         }
 
         public static async Task<BlockChain> CreateAsync()
@@ -50,6 +52,7 @@ namespace Blockchain.Service
                 Transaction = new List<Transaction>(),
                 PreviousHash = "0",
                 TimeStamp = DateTime.UtcNow,
+                MerkleRoot = _merkleService.ComputeMerkleRoot(new List<Transaction>()),
             };
 
             await _miningService.AsyncMineBlock(genesisBlock, 1);
@@ -74,7 +77,7 @@ namespace Blockchain.Service
                     .Concat(acceptedTransactions)
                     .ToList();
 
-                var balanceCheck = _transactionService.ValidBalance( tx, Chain, reservations );
+                var balanceCheck = _transactionService.ValidBalance(tx, Chain, reservations);
 
                 if (!balanceCheck.isValid)
                 {
@@ -89,13 +92,16 @@ namespace Blockchain.Service
 
             var lastBlock = Chain[Chain.Count - 1];
 
+            var merkleRoot = _merkleService.ComputeMerkleRoot(transactions);
+
             var newBlock = new Block
             {
                 Index = lastBlock.Index + 1,
                 Transaction = new List<Transaction>(transactions),
                 PreviousHash = lastBlock.Hash,
                 TimeStamp = DateTime.UtcNow,
-                DifficultyAtMining = _difficulty
+                DifficultyAtMining = _difficulty,
+                MerkleRoot = merkleRoot,
             };
 
             await _miningService.AsyncMineBlock(newBlock, _difficulty);
@@ -109,13 +115,11 @@ namespace Blockchain.Service
         {
             Mempool.ClearExpiredTransactions();
             var pendingTransactions = Mempool.PeekTransactions(maxTransactionsPerBlock);
+            var totalFees = pendingTransactions.Sum(t => t.Fee);
+            var coinbaseTransaction = Transaction.CreateCoinBaseTransaction(minerAddress, _miningReward + totalFees);
 
-            var transactionsToMine = new List<Transaction>();
-            var coinbaseTransaction = Transaction.CreateCoinBaseTransaction(minerAddress,_miningReward);
-
-            transactionsToMine.Add(coinbaseTransaction);
-            transactionsToMine.AddRange(pendingTransactions);
-            await AddBlock(transactionsToMine);
+            pendingTransactions.Insert(0, coinbaseTransaction);
+            await AddBlock(pendingTransactions);
             Mempool.RemoveTransaction(pendingTransactions);
         }
 
@@ -158,6 +162,10 @@ namespace Blockchain.Service
                     return false;
                 }
                 if(!currentBlock.Hash.StartsWith(new string('0', currentBlock.DifficultyAtMining)))
+                {
+                    return false;
+                }
+                if(currentBlock.MerkleRoot != _merkleService.ComputeMerkleRoot(currentBlock.Transaction))
                 {
                     return false;
                 }
@@ -408,6 +416,22 @@ namespace Blockchain.Service
             }
 
             return reward;
+        }
+        public bool VerifyTransactionInChain(string txId)
+        {
+            foreach (var block in Chain)
+            {
+                int index = block.Transaction.FindIndex(t => t.Id == txId);
+                Console.WriteLine($"Transaction {txId} found in block {block.Index} at index {index}");
+                if (index != -1)
+                {
+                    string merkleRoot = _merkleService.ComputeMerkleRoot(block.Transaction);
+
+                    return merkleRoot == block.MerkleRoot;
+                }
+            }
+
+            return false;
         }
     }
 }

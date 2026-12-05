@@ -9,9 +9,9 @@ namespace Blockchain.Service
     {
         private readonly WalletService _walletService = new WalletService();
         private readonly BalanceService _balanceService = new BalanceService();
-        public Transaction? CreateTransaction(string from, string to, decimal amount, Wallet wallet)
+        public Transaction? CreateTransaction(string from, string to, decimal amount, Wallet wallet, decimal fee)
         {
-            var tx = new Transaction(from, to, amount, wallet.PublicKey);
+            var tx = new Transaction(from, to, amount, wallet.PublicKey, fee);
             tx.Signature = wallet.Sign(tx.GetDataToSign());
 
             var valid = ValidTransaction(tx);

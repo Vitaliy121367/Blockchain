@@ -10,11 +10,12 @@ namespace Blockchain.Service
     {
         public string ComputeBlockHash(Block block)
         {
-            var stringTransactionRaw = string.Concat(block.Transaction.Select(t => t.ToRawString()));
-            var dataToHash = $"{block.Index}{block.PreviousHash}{block.TimeStamp}{stringTransactionRaw}{block.Nonce}{block.DifficultyAtMining}"; 
+            //var stringTransactionRaw = string.Concat(block.Transaction.Select(t => t.ToRawString()));
+
+            var dataToHash = $"{block.Index}{block.PreviousHash}{block.TimeStamp}{block.MerkleRoot}{block.Nonce}{block.DifficultyAtMining}"; 
             return ComputeHash(dataToHash);
         }
-        private string ComputeHash(string data)
+        public string ComputeHash(string data)
         {
             using (var sha256 = SHA256.Create())
             {
