@@ -63,5 +63,30 @@ namespace Blockchain.Service
                 Console.WriteLine(transaction);
             }
         }
+
+
+        public void DisplayMerkleProof(Transaction transaction, string merkleRoot, List<MerkleProofStep> proof, bool isValid)
+        {
+            Console.WriteLine($"Transaction ID: {transaction.Id}");
+            Console.WriteLine($"Merkle Root: {merkleRoot}");
+            Console.WriteLine("Proof:");
+
+            if (proof.Count == 0)
+            {
+                Console.WriteLine("No additional hashes required.");
+            }
+            else
+            {
+                for (int i = 0; i < proof.Count; i++)
+                {
+                    Console.WriteLine($"Level {i + 1}: " + $"{(proof[i].IsLeft ? "Left sibling" : "Right sibling")}");
+                    Console.WriteLine($"Hash: {proof[i].Hash}");
+                }
+            }
+
+            Console.WriteLine(isValid ? "Merkle Proof is valid!" : "Merkle Proof is invalid!");
+
+        }
+
     }
 }

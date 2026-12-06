@@ -2,6 +2,7 @@
 using Blockchain.Service;
 using System.Diagnostics;
 using System.Reflection.Metadata;
+using System.Transactions;
 
 namespace Blockchain
 {
@@ -13,6 +14,7 @@ namespace Blockchain
             var displayService = new DisplayService();
             var transactionService = new TransactionService();
             var balanceService = new BalanceService();
+            var merkleService = new MerkleService();
 
             var walletService = new WalletService();
 
@@ -31,6 +33,7 @@ namespace Blockchain
                 Console.WriteLine("10. Mining Statistics");
                 Console.WriteLine("11. Add 5 transactions to Mempool");
                 Console.WriteLine("12. Verify Transaction in Chain Test");
+                Console.WriteLine("13. Merkle Proof Test");
                 Console.WriteLine("0. Exit");
 
                 var enter = Console.ReadLine();
@@ -154,6 +157,37 @@ namespace Blockchain
 
                         break;
 
+                    case "13":
+                        Console.Write("Enter block index: ");
+                        int blockIndex = int.Parse(Console.ReadLine());
+                        Console.Write("Enter transaction index: ");
+                        int txIndex = int.Parse(Console.ReadLine());
+
+                        var testBlock = blockChainService.Chain[blockIndex];
+
+                        if (testBlock == null)
+                        {
+                            Console.WriteLine("No transactions found!");
+                            break;
+                        }
+
+                        var transactions = testBlock.Transaction.ToList();
+
+                        var lastTransaction = transactions[txIndex];
+
+                        string merkleRoot = merkleService.ComputeMerkleRoot(transactions);
+
+                        var proof = merkleService.BuildMerkleProof(transactions, lastTransaction.Id);
+
+                        bool isValid = merkleService.VerifyMerkleProof(lastTransaction, proof, merkleRoot);
+
+                        Console.WriteLine($"Transaction count: {transactions.Count}");
+                        Console.WriteLine($"Proof levels: {proof.Count}");
+                        Console.WriteLine($"Merkle Root matches: {merkleRoot == testBlock.MerkleRoot}");
+
+                        displayService.DisplayMerkleProof(lastTransaction, merkleRoot, proof, isValid);
+
+                        break;
 
                     case "0":
                         return;
