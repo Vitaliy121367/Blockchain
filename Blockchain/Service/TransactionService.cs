@@ -9,7 +9,7 @@ namespace Blockchain.Service
     {
         private readonly WalletService _walletService = new WalletService();
         private readonly BalanceService _balanceService = new BalanceService();
-        public Transaction? CreateTransaction(string from, string to, decimal amount, Wallet wallet, decimal fee)
+        public Transaction? CreateTransaction(string from, string to, decimal amount, decimal fee, Wallet wallet)
         {
             var tx = new Transaction(from, to, amount, wallet.PublicKey, fee);
             tx.Signature = wallet.Sign(tx.GetDataToSign());
@@ -64,25 +64,69 @@ namespace Blockchain.Service
             {
                 return (false, "Public key does not belong to sender");
             }
+            if (!_walletService.IsValidAddress(transaction.From))
+            {
+                return (false, $"Invalid sender address {transaction.From}");
+            }
+            if (!_walletService.IsValidAddress(transaction.To))
+            {
+                return (false, $"Invalid recipient address {transaction.To}");
+            }
+            if (_walletService.GetAddress(transaction.PublicKey) != transaction.From)
+            {
+                return (false, $"Public key does not match sender address {transaction.From}");
+            }
+            if (transaction.Fee < 0)
+            {
+                return (false, $"Transaction fee cannot be negative {transaction.Fee}");
+            }
+            if (transaction.Fee > decimal.MaxValue - transaction.Amount)
+            {
+                return (false, $"Transaction amount and fee exceed maximum value {decimal.MaxValue}");
+            }
 
             return (true, string.Empty);
         }
 
-        public (bool isValid, string errorMessage) ValidBalance( Transaction transaction, List<Block> chain, List<Transaction> mempol)
+        public (bool isValid, string errorMessage) ValidBalance(Transaction? transaction, List<Block> chain, List<Transaction> mempool)
         {
+            if (transaction == null)
+                return (false, "Transaction cannot be null.");
+
+            var validation = ValidTransaction(transaction);
+
+            if (!validation.isValid)
+                return validation;
+
             if (transaction.isCoinBase)
                 return (true, string.Empty);
 
+            decimal transactionCost = transaction.Amount + transaction.Fee;
+
+            decimal availableBalance = _balanceService.GetAvailableBalance(
+                transaction.From,
+                chain,
+                mempool
+            );
+
+            if (availableBalance < transactionCost)
+                return (false, "Insufficient balance.");
+
+            return (true, string.Empty);
+        }
+
+        public (bool isValid, string errorMessage) ValidTransactionBalance(Transaction transaction, List<Block> chain, List<Transaction> mempol)
+        {
             var validationResult = ValidTransaction(transaction);
-
             if (!validationResult.isValid)
-                return validationResult;
-
-            if (!_balanceService.HasSufficientBalance( transaction.From, transaction.Amount, chain, mempol))
             {
-                return (false, "Insufficient balance for the transaction.");
+                return validationResult;
             }
 
+            if (!_balanceService.HasSufficientBalance(transaction.From, transaction.Amount + transaction.Fee, chain, mempol))
+            {
+                return (false, $"Insufficient balance for transaction {transaction.Id}");
+            }
             return (true, string.Empty);
         }
     }

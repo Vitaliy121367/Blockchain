@@ -15,10 +15,12 @@ namespace Blockchain
             var transactionService = new TransactionService();
             var balanceService = new BalanceService();
             var merkleService = new MerkleService();
+            var orderService = new OrderService();
 
             var walletService = new WalletService();
 
             List<Wallet> wallets = new List<Wallet>();
+            List<Order> orders = new List<Order>();
 
             while (true)
             {
@@ -34,6 +36,9 @@ namespace Blockchain
                 Console.WriteLine("11. Add 5 transactions to Mempool");
                 Console.WriteLine("12. Verify Transaction in Chain Test");
                 Console.WriteLine("13. Merkle Proof Test");
+                Console.WriteLine("14. Economy Audit");
+                Console.WriteLine("15. Check Order");
+                Console.WriteLine("16. Demonstration of Selling Two Tickets");
                 Console.WriteLine("0. Exit");
 
                 var enter = Console.ReadLine();
@@ -43,7 +48,14 @@ namespace Blockchain
                     case "1":
                         Console.Write("Enter wallet id miner: ");
                         int miner = Int32.Parse(Console.ReadLine());
-                        await blockChainService.MineBlock(wallets[miner].Address);
+                        try
+                        {
+                            await blockChainService.MineBlock(wallets[miner].Address);
+                        }
+                        catch (Exception ex)
+                        {
+                            Console.WriteLine($"Error occurred while mining block: {ex.Message}");
+                        }
                         break;
 
                     case "2":
@@ -53,11 +65,11 @@ namespace Blockchain
                         int to = Int32.Parse(Console.ReadLine());
                         Console.Write("Enter amount: ");
                         decimal amount = decimal.Parse(Console.ReadLine());
-                        Console.Write("Enter wallet id: ");
-                        int walletId = Int32.Parse(Console.ReadLine());
                         Console.Write("Enter fee: ");
                         decimal fee = decimal.Parse(Console.ReadLine());
-                        blockChainService.Mempool.AddTransaction(transactionService.CreateTransaction(wallets[from].Address, wallets[to].Address, amount, wallets[walletId], fee));
+                        Console.Write("Enter wallet id: ");
+                        int walletId = Int32.Parse(Console.ReadLine());
+                        var addResult = blockChainService.AddTransaction(transactionService.CreateTransaction(wallets[from].Address, wallets[to].Address, amount, fee, wallets[walletId]));
                         break;
 
                     case "3":
@@ -118,12 +130,17 @@ namespace Blockchain
                                 var transaction = transactionService.CreateTransaction(
                                     wallets[0].Address,  
                                     wallets[1].Address, 
-                                    1,                   
-                                    wallets[0],
-                                    fees[i]
+                                    1,
+                                    fees[i],
+                                    wallets[0]
                                 );
 
-                                blockChainService.Mempool.AddTransaction(transaction);
+                                var transactionResult = blockChainService.AddTransaction(transaction);
+
+                                if (!transactionResult.isValid)
+                                {
+                                    throw new InvalidOperationException(transactionResult.errorMessage);
+                                }
 
                                 Console.WriteLine($"Transaction {i} added!");
                             }
@@ -187,6 +204,110 @@ namespace Blockchain
 
                         displayService.DisplayMerkleProof(lastTransaction, merkleRoot, proof, isValid);
 
+                        break;
+
+                    case "14":
+                        blockChainService.EconomyAudit(wallets);
+                        break;
+
+                    case "15":
+                        if (orders.Count == 0)
+                        {
+                            Console.WriteLine("No orders exist. Please run option 16 first.");
+                            break;
+                        }
+
+                        Console.Write("Enter order number: ");
+
+                        int orderId = Int32.Parse(Console.ReadLine());
+
+                        var order = orders.FirstOrDefault(o => o.Id == orderId);
+
+                        if (order == null)
+                            Console.WriteLine("Error: Order not found.");
+                        else
+                            displayService.PrintOrder(blockChainService, order);
+                        break;
+
+                    case "16":
+                        if (orders.Count > 0)
+                        {
+                            Console.WriteLine("Orders already exist.");
+                            break;
+                        }
+
+                        var buyer = walletService.CreateWallet("Concert buyer");
+                        var organizer = walletService.CreateWallet("Concert organizer");
+                        var _miner = walletService.CreateWallet("Miner");
+
+                        wallets.Add(buyer);
+                        wallets.Add(organizer);
+                        wallets.Add(_miner);
+
+                        Console.WriteLine("Created wallets for buyer, organizer, and miner.");
+
+                        Console.WriteLine("Providing initial balance to buyer...");
+                        await blockChainService.MineBlock(buyer.Address);
+
+                        decimal ticketPrice = 2;
+                        decimal _fee = 0.1m;
+
+                        var firstPayment = transactionService.CreateTransaction(buyer.Address, organizer.Address, ticketPrice, _fee, buyer);
+                        var secondPayment = transactionService.CreateTransaction(buyer.Address, organizer.Address, ticketPrice, _fee, buyer);
+
+                        if (firstPayment == null || secondPayment == null)
+                        {
+                            Console.WriteLine("Error creating transactions.");
+                            break;
+                        }
+
+                        var firstOrder = new Order(1, ticketPrice, firstPayment.Id);
+                        var secondOrder = new Order(2, ticketPrice, secondPayment.Id);
+
+                        orders.Add(firstOrder);
+                        orders.Add(secondOrder);
+
+                        Console.WriteLine("Created orders:");
+                        Console.WriteLine($"Order 1: {firstPayment.Id}");
+                        Console.WriteLine($"Order 2: {secondPayment.Id}");
+
+                        var firstResult = blockChainService.AddTransaction(firstPayment);
+
+                        if (!firstResult.isValid)
+                        {
+                            Console.WriteLine(firstResult.errorMessage);
+                            break;
+                        }
+
+                        Console.WriteLine("Mining first transaction");
+                        await blockChainService.MineBlock(_miner.Address);
+
+                        var secondResult = blockChainService.AddTransaction(secondPayment);
+
+                        if (!secondResult.isValid)
+                        {
+                            Console.WriteLine(secondResult.errorMessage);
+                            break;
+                        }
+
+                        displayService.PrintOrder(blockChainService, firstOrder);
+                        displayService.PrintOrder(blockChainService, secondOrder);
+
+                        Console.WriteLine($"Gave tickets: {orders.Count(o => o.TicketNumber.HasValue)}");
+
+                        Console.WriteLine("Mining second transaction...");
+                        await blockChainService.MineBlock(_miner.Address);
+
+                        Console.WriteLine("===== AFTER CONFIRMING SECOND PAYMENT =====");
+
+                        displayService.PrintOrder(blockChainService, firstOrder);
+                        displayService.PrintOrder(blockChainService, secondOrder);
+
+                        Console.WriteLine($"Gave tickets: {orders.Count(o => o.TicketNumber.HasValue)}");
+
+                        Console.WriteLine("===== ECONOMY AUDIT =====");
+
+                        blockChainService.EconomyAudit(wallets);
                         break;
 
                     case "0":

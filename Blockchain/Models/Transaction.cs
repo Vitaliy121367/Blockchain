@@ -45,7 +45,7 @@ namespace Blockchain.Models
 
         public string ToRawString()
         {
-            return $"{Id}|{From}|{To}|{Amount}|{Timestamp}";
+            return $"{Id}|{From}|{To}|{Amount}|{Fee}|{Timestamp}";
         }
 
         public override string ToString()
@@ -55,7 +55,7 @@ namespace Blockchain.Models
 
         public byte[] GetDataToSign()
         {
-            string dataToSign = $"{From}|{To}|{Amount}|{Timestamp}";
+            string dataToSign = $"{From}|{To}|{Amount}|{Fee}|{Timestamp}|{Id}";
             return Encoding.UTF8.GetBytes(dataToSign);
         }
 

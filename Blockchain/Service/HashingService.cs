@@ -12,7 +12,7 @@ namespace Blockchain.Service
         {
             //var stringTransactionRaw = string.Concat(block.Transaction.Select(t => t.ToRawString()));
 
-            var dataToHash = $"{block.Index}{block.PreviousHash}{block.TimeStamp}{block.MerkleRoot}{block.Nonce}{block.DifficultyAtMining}"; 
+            var dataToHash = $"{block.Index}{block.PreviousHash}{block.TimeStamp.ToString("o")}{block.MerkleRoot}{block.Nonce}{block.DifficultyAtMining}"; 
             return ComputeHash(dataToHash);
         }
         public string ComputeHash(string data)

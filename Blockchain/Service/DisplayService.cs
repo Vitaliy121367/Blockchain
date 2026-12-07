@@ -7,6 +7,7 @@ namespace Blockchain.Service
 {
     public class DisplayService
     {
+        OrderService _orderService = new OrderService();
         public void DisplayChain(BlockChain blockChain)
         {
             foreach (var block in blockChain.Chain)
@@ -86,6 +87,21 @@ namespace Blockchain.Service
 
             Console.WriteLine(isValid ? "Merkle Proof is valid!" : "Merkle Proof is invalid!");
 
+        }
+
+        public void PrintOrder(BlockChain blockChain, Order order)
+        {
+            string status = _orderService.CheckOrder(blockChain, order);
+
+            Console.WriteLine($"Index: {order.Id}");
+            Console.WriteLine($"Price: {order.Price}");
+            Console.WriteLine($"Transaction ID: {order.TransactionId}");
+            Console.WriteLine($"Status: {status}");
+
+            if (order.TicketNumber.HasValue)
+                Console.WriteLine($"Ticket Number: {order.TicketNumber.Value}");
+            else
+                Console.WriteLine("Ticket Number: Not assigned");
         }
 
     }

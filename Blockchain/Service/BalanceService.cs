@@ -7,30 +7,39 @@ namespace Blockchain.Service
 {
     public class BalanceService
     {
+
         public decimal GetBalance(string address, List<Block> chain)
         {
             decimal balance = 0;
-            foreach(var block in chain)
+
+            foreach (var block in chain)
             {
-                foreach (var trasaction in block.Transaction)
+                foreach (var transaction in block.Transaction)
                 {
-                    if (trasaction.From == address)
+                    if (transaction.From == address)
                     {
-                        balance -= trasaction.Amount;
+                        balance -= transaction.Amount;
+
+                        if (!transaction.isCoinBase)
+                        {
+                            balance -= transaction.Fee;
+                        }
                     }
-                    if(trasaction.To == address)
+
+                    if (transaction.To == address)
                     {
-                        balance += trasaction.Amount;
+                        balance += transaction.Amount;
                     }
                 }
             }
+
             return balance;
         }
+
         public bool HasSufficientBalance(string address, decimal amount, List<Block> chain, List<Transaction> mempol)
         {
             return GetAvailableBalance(address, chain, mempol) >= amount;
         }
-
         public decimal GetAvailableBalance(string address, List<Block> chain, List<Transaction> mempol)
         {
             var balance = GetBalance(address, chain);
@@ -38,7 +47,7 @@ namespace Blockchain.Service
             {
                 if (item.From == address)
                 {
-                    balance -= item.Amount;
+                    balance -= item.Amount+item.Fee;
                 }
             }
             return balance;

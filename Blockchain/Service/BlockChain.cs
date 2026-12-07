@@ -51,8 +51,9 @@ namespace Blockchain.Service
                 Index = 0,
                 Transaction = new List<Transaction>(),
                 PreviousHash = "0",
-                TimeStamp = DateTime.UtcNow,
+                TimeStamp = new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc),
                 MerkleRoot = _merkleService.ComputeMerkleRoot(new List<Transaction>()),
+                DifficultyAtMining = _difficulty
             };
 
             await _miningService.AsyncMineBlock(genesisBlock, 1);
@@ -61,33 +62,9 @@ namespace Blockchain.Service
 
         public async Task AddBlock(List<Transaction> transactions)
         {
-            var selectedIds = transactions
-                .Select(t => t.Id)
-                .ToHashSet();
-
-            var pendingNotIncluded = Mempool.Pending
-                .Where(t => !selectedIds.Contains(t.Id))
-                .ToList();
-
-            var acceptedTransactions = new List<Transaction>();
-
-            foreach (var tx in transactions)
+            if(!ValidBlockTransactions(transactions, Chain, Mempool.Pending.ToList()))
             {
-                var reservations = pendingNotIncluded
-                    .Concat(acceptedTransactions)
-                    .ToList();
-
-                var balanceCheck = _transactionService.ValidBalance(tx, Chain, reservations);
-
-                if (!balanceCheck.isValid)
-                {
-                    throw new ArgumentException($"Invalid transaction: {balanceCheck.errorMessage}");
-                }
-
-                if (!tx.isCoinBase)
-                {
-                    acceptedTransactions.Add(tx);
-                }
+                throw new InvalidOperationException("Invalid transactions for the new block.");
             }
 
             var lastBlock = Chain[Chain.Count - 1];
@@ -111,6 +88,68 @@ namespace Blockchain.Service
             AdjustDifficulty();
         }
 
+        private bool ValidBlockTransactions(List<Transaction> transactions, List<Block> chain, List<Transaction> mempool)
+        {
+            if (transactions == null ||
+                transactions.Count == 0 ||
+                transactions.Count > maxTransactionsPerBlock + 1 ||
+                transactions.Any(t => t == null))
+            {
+                return false;
+            }
+
+            var coinbaseTransactions = transactions
+                .Where(t => t.isCoinBase)
+                .ToList();
+
+            if (coinbaseTransactions.Count != 1 ||
+                !transactions[0].isCoinBase)
+            {
+                return false;
+            }
+
+            var selectedIds = transactions
+                .Select(t => t.Id)
+                .ToHashSet();
+
+            var pendingNotIncluded = mempool
+                .Where(t => !selectedIds.Contains(t.Id))
+                .ToList();
+
+            var acceptedTransactions = new List<Transaction>();
+
+            foreach (var tx in transactions.Skip(1))
+            {
+                if (tx.isCoinBase)
+                {
+                    return false;
+                }
+
+                var reservations = pendingNotIncluded
+                    .Concat(acceptedTransactions)
+                    .ToList();
+
+                var validationResult = _transactionService.ValidTransactionBalance(
+                    tx,
+                    chain,
+                    reservations
+                );
+
+                if (!validationResult.isValid)
+                {
+                    Console.WriteLine(
+                        $"Transaction {tx.Id} rejected: {validationResult.errorMessage}"
+                    );
+
+                    return false;
+                }
+
+                acceptedTransactions.Add(tx);
+            }
+
+            return true;
+        }
+
         public async Task MineBlock(string minerAddress)
         {
             Mempool.ClearExpiredTransactions();
@@ -121,6 +160,26 @@ namespace Blockchain.Service
             pendingTransactions.Insert(0, coinbaseTransaction);
             await AddBlock(pendingTransactions);
             Mempool.RemoveTransaction(pendingTransactions);
+        }
+
+        public (bool isValid, string errorMessage) AddTransaction(Transaction? transaction)
+        {
+            if (transaction == null)
+            {
+                return (false, "Transaction cannot be null.");
+            }
+
+            var balanceCheck = _transactionService.ValidBalance(
+                transaction,
+                Chain,
+                Mempool.Pending.ToList());
+
+            if (!balanceCheck.isValid)
+            {
+                return balanceCheck;
+            }
+
+            return Mempool.AddTransaction(transaction);
         }
 
         private void AdjustDifficulty()
@@ -432,6 +491,46 @@ namespace Blockchain.Service
             }
 
             return false;
+        }
+        public decimal GetTotalFeesCollected()
+        {
+            return Chain
+                .SelectMany(block => block.Transaction)
+                .Where(tx => !tx.isCoinBase)
+                .Sum(tx => tx.Fee);
+        }
+
+        public decimal GetTotalMiningCoins()
+        {
+            decimal coinbaseAmount = Chain
+                .SelectMany(block => block.Transaction)
+                .Where(tx => tx.isCoinBase)
+                .Sum(tx => tx.Amount);
+
+            return coinbaseAmount - GetTotalFeesCollected();
+        }
+
+        public void EconomyAudit(List<Wallet> wallets)
+        {
+            decimal totalBalance = 0;
+
+            foreach (var wallet in wallets)
+            {
+                decimal balance = GetBalance(wallet.Address);
+                totalBalance += balance;
+            }
+
+            decimal totalFees = GetTotalFeesCollected();
+            decimal totalMiningCoins = GetTotalMiningCoins();
+
+
+            Console.WriteLine($"Total wallets: {wallets.Count}");
+
+            Console.WriteLine($"Total balance of all wallets: {totalBalance}");
+
+            Console.WriteLine($"Total fees collected: {totalFees}");
+
+            Console.WriteLine($"Total coins created by mining: {totalMiningCoins}");
         }
     }
 }
