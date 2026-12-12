@@ -17,10 +17,26 @@ namespace Blockchain
             var merkleService = new MerkleService();
             var orderService = new OrderService();
 
+
+            Console.Write("Enter your port: ");
+            var port = int.Parse(Console.ReadLine()); 
+
+            Console.Write("Enter other port: ");
+            var otherPort = Console.ReadLine();
+
+            var p2pService = new P2pService(blockChainService, port);
+            p2pService.AddPeer("127.0.0.1", otherPort);
+            p2pService.StartListening();
+
+
             var walletService = new WalletService();
 
             List<Wallet> wallets = new List<Wallet>();
             List<Order> orders = new List<Order>();
+
+            var bobwallet = walletService.CreateWallet("Bob");
+            var alicewallet = walletService.CreateWallet("Alice");
+            var charliewallet = walletService.CreateWallet("Charlie");
 
             while (true)
             {
@@ -46,30 +62,18 @@ namespace Blockchain
                 switch (enter)
                 {
                     case "1":
-                        Console.Write("Enter wallet id miner: ");
-                        int miner = Int32.Parse(Console.ReadLine());
-                        try
-                        {
-                            await blockChainService.MineBlock(wallets[miner].Address);
-                        }
-                        catch (Exception ex)
-                        {
-                            Console.WriteLine($"Error occurred while mining block: {ex.Message}");
-                        }
+                        var newBlock = await blockChainService.MineBlock(alicewallet.Address);
+                        await p2pService.SendBroadcastAsync("Block", newBlock);
                         break;
 
                     case "2":
-                        Console.Write("Enter wallet id from: ");
-                        int from = Int32.Parse(Console.ReadLine());
-                        Console.Write("Enter wallet id to: ");
-                        int to = Int32.Parse(Console.ReadLine());
-                        Console.Write("Enter amount: ");
-                        decimal amount = decimal.Parse(Console.ReadLine());
-                        Console.Write("Enter fee: ");
-                        decimal fee = decimal.Parse(Console.ReadLine());
-                        Console.Write("Enter wallet id: ");
-                        int walletId = Int32.Parse(Console.ReadLine());
-                        var addResult = blockChainService.AddTransaction(transactionService.CreateTransaction(wallets[from].Address, wallets[to].Address, amount, fee, wallets[walletId]));
+                        var newTransaction = transactionService.CreateTransaction(alicewallet.Address, bobwallet.Address, 1, 1, alicewallet);
+                        var resultTransaction = blockChainService.AddTransaction(newTransaction);
+                        if (resultTransaction.isValid)
+                        {
+                            await p2pService.SendBroadcastAsync("Transaction", newTransaction);
+                            Console.WriteLine("Transaction has been added");
+                        }
                         break;
 
                     case "3":
@@ -77,7 +81,16 @@ namespace Blockchain
                         break;
 
                     case "4":
-                        displayService.DisplayMempool(blockChainService.Mempool.Pending.ToList());
+
+                        if (blockChainService.Mempool.Count == 0)
+                        {
+                            Console.WriteLine("Mempool is empty!");
+                        }
+                        else
+                        {
+                            Console.WriteLine($"Mempool Count: {blockChainService.Mempool.Count}");
+                            displayService.DisplayMempool(blockChainService.Mempool.Pending.ToList());
+                        }
                         break;
 
                     case "5":

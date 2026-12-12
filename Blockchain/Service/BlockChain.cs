@@ -53,14 +53,15 @@ namespace Blockchain.Service
                 PreviousHash = "0",
                 TimeStamp = new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc),
                 MerkleRoot = _merkleService.ComputeMerkleRoot(new List<Transaction>()),
-                DifficultyAtMining = _difficulty
+                DifficultyAtMining = 1,
+                Nonce = 0
             };
 
             await _miningService.AsyncMineBlock(genesisBlock, 1);
             Chain.Add(genesisBlock);
         }
 
-        public async Task AddBlock(List<Transaction> transactions)
+        public async Task<Block> AddBlock(List<Transaction> transactions)
         {
             if(!ValidBlockTransactions(transactions, Chain, Mempool.Pending.ToList()))
             {
@@ -86,6 +87,7 @@ namespace Blockchain.Service
             Chain.Add(newBlock);
 
             AdjustDifficulty();
+            return newBlock;
         }
 
         private bool ValidBlockTransactions(List<Transaction> transactions, List<Block> chain, List<Transaction> mempool)
@@ -146,11 +148,10 @@ namespace Blockchain.Service
 
                 acceptedTransactions.Add(tx);
             }
-
             return true;
         }
 
-        public async Task MineBlock(string minerAddress)
+        public async Task<Block> MineBlock(string minerAddress)
         {
             Mempool.ClearExpiredTransactions();
             var pendingTransactions = Mempool.PeekTransactions(maxTransactionsPerBlock);
@@ -158,8 +159,10 @@ namespace Blockchain.Service
             var coinbaseTransaction = Transaction.CreateCoinBaseTransaction(minerAddress, _miningReward + totalFees);
 
             pendingTransactions.Insert(0, coinbaseTransaction);
-            await AddBlock(pendingTransactions);
+            var newBlock = await AddBlock(pendingTransactions);
             Mempool.RemoveTransaction(pendingTransactions);
+            RevalidateMempool();
+            return newBlock;
         }
 
         public (bool isValid, string errorMessage) AddTransaction(Transaction? transaction)
@@ -206,25 +209,7 @@ namespace Blockchain.Service
         {
             for (int i = 1; i < Chain.Count; i++)
             {
-                var currentBlock = Chain[i];
-                var previousBlock = Chain[i - 1];
-                if (currentBlock.Index == 0)
-                {
-                    continue; // Skip genesis block
-                }
-                if (currentBlock.Hash != _hashingService.ComputeBlockHash(currentBlock))
-                {
-                    return false;
-                }
-                if (currentBlock.PreviousHash != previousBlock.Hash)
-                {
-                    return false;
-                }
-                if(!currentBlock.Hash.StartsWith(new string('0', currentBlock.DifficultyAtMining)))
-                {
-                    return false;
-                }
-                if(currentBlock.MerkleRoot != _merkleService.ComputeMerkleRoot(currentBlock.Transaction))
+                if(!ValidBlock(Chain[i], Chain.Take(i).ToList()))
                 {
                     return false;
                 }
@@ -531,6 +516,78 @@ namespace Blockchain.Service
             Console.WriteLine($"Total fees collected: {totalFees}");
 
             Console.WriteLine($"Total coins created by mining: {totalMiningCoins}");
+        }
+
+        private bool ValidBlock(Block block, List<Block> chain)
+        {
+            if (block == null || block.Transaction == null || block.Transaction.Count == 0)
+            {
+                return false;
+            }
+            if (!ValidBlockTransactions(block.Transaction, Chain, Mempool.Pending.ToList()))
+            {
+                return false;
+            }
+            var lastBlock = chain.Last();
+            if (lastBlock.Hash != block.PreviousHash)
+            {
+                return false;
+            }
+            if(block.Hash.Substring(0, block.DifficultyAtMining) != new string('0', block.DifficultyAtMining))
+            {
+                return false;
+            }
+            if (block.MerkleRoot != _merkleService.ComputeMerkleRoot(block.Transaction))
+            {
+                return false;
+            }
+            return true;
+        }
+
+        public bool TryAbbBlock(Block block)
+        {
+            if (!ValidBlock(block, Chain))
+            {
+                Console.WriteLine("Block rejected!");
+                return false;
+            }
+
+            Chain.Add(block);
+
+            Mempool.RemoveTransaction(block.Transaction);
+
+            RevalidateMempool();
+
+            return true;
+        }
+
+        public void RevalidateMempool()
+        {
+            var rejectedTransactions = new List<Transaction>();
+
+            foreach (var transaction in Mempool.Pending)
+            {
+                var otherTransactions = Mempool.Pending
+                    .Where(t => t.Id != transaction.Id)
+                    .ToList();
+
+                var validationResult = _transactionService.ValidTransactionBalance(
+                    transaction,
+                    Chain,
+                    otherTransactions
+                );
+
+                if (!validationResult.isValid)
+                {
+                    rejectedTransactions.Add(transaction);
+                    Console.WriteLine($"Transaction rejected: {transaction.Id}");
+                    Console.WriteLine(validationResult.errorMessage);
+                }
+            }
+
+            Mempool.RemoveTransaction(rejectedTransactions);
+
+            Console.WriteLine($"Mempool after revalidation: {Mempool.Count}");
         }
     }
 }
