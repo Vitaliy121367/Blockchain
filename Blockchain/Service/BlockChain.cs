@@ -580,14 +580,10 @@ namespace Blockchain.Service
                 if (!validationResult.isValid)
                 {
                     rejectedTransactions.Add(transaction);
-                    Console.WriteLine($"Transaction rejected: {transaction.Id}");
-                    Console.WriteLine(validationResult.errorMessage);
                 }
             }
 
             Mempool.RemoveTransaction(rejectedTransactions);
-
-            Console.WriteLine($"Mempool after revalidation: {Mempool.Count}");
         }
     }
 }
