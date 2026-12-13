@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Numerics;
 using System.Text;
 using static System.Runtime.InteropServices.JavaScript.JSType;
 
@@ -205,11 +206,11 @@ namespace Blockchain.Service
             }
         }
 
-        public bool IsChainValid()
+        public bool IsChainValid(List<Block> chain)
         {
-            for (int i = 1; i < Chain.Count; i++)
+            for (int i = 1; i < chain.Count; i++)
             {
-                if(!ValidBlock(Chain[i], Chain.Take(i).ToList()))
+                if(!ValidBlock(chain[i], chain.Take(i).ToList()))
                 {
                     return false;
                 }
@@ -560,6 +561,36 @@ namespace Blockchain.Service
 
             return true;
         }
+        public bool TryReplaceChane(List<Block> newChain)
+        {
+            if(newChain == null || newChain.Count <= Chain.Count)
+            {
+                return false;
+            }
+
+            var mychainWork = GetChainWork(Chain);
+            var newChainWork = GetChainWork(newChain);
+            if(newChainWork <= mychainWork)
+            {
+                return false;
+            }
+
+            if (!IsChainValid(newChain))
+            {
+                return false;
+            }
+
+            var transactions = Mempool.Pending.Concat(Chain.SelectMany(b => b.Transaction)).Where(t => !t.isCoinBase).DistinctBy(t => t.Id).ToList();
+
+            Chain = new List<Block>(newChain);
+            Mempool.RemoveTransaction(Mempool.Pending.ToList());
+            foreach(var item in transactions)
+            {
+                Mempool.AddTransaction(item);
+            }
+
+            return true;
+        }
 
         public void RevalidateMempool()
         {
@@ -584,6 +615,16 @@ namespace Blockchain.Service
             }
 
             Mempool.RemoveTransaction(rejectedTransactions);
+        }
+
+        public BigInteger GetChainWork(List<Block> chain)
+        {
+            BigInteger totalWork = 0;
+            foreach (var block in chain)
+            {
+                totalWork += BigInteger.Pow(16, block.DifficultyAtMining);
+            }
+            return totalWork;
         }
     }
 }
