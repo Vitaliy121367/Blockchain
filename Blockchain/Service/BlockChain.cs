@@ -64,7 +64,7 @@ namespace Blockchain.Service
 
         public async Task<Block> AddBlock(List<Transaction> transactions)
         {
-            if(!ValidBlockTransactions(transactions, Chain, Mempool.Pending.ToList()))
+            if (!ValidBlockTransactions(transactions, Chain, Mempool.Pending.ToList()))
             {
                 throw new InvalidOperationException("Invalid transactions for the new block.");
             }
@@ -191,7 +191,7 @@ namespace Blockchain.Service
             var rexentBlock = Chain.Where(b => b.Index > 0).TakeLast(_adjustEveryNBlocks).ToList();
             if (rexentBlock.Count < _adjustEveryNBlocks)
             {
-                return; // Not enough blocks to adjust difficulty
+                return; 
             }
             var avgTime = rexentBlock.Average(b => (b.MiningDuration));
             if (avgTime < _targetBlockTime)
@@ -208,13 +208,21 @@ namespace Blockchain.Service
 
         public bool IsChainValid(List<Block> chain)
         {
+            if (chain == null || chain.Count == 0)
+                return false;
+
+            if (chain[0].Index != 0 || chain[0].PreviousHash != "0")
+                return false;
+
             for (int i = 1; i < chain.Count; i++)
             {
-                if(!ValidBlock(chain[i], chain.Take(i).ToList()))
-                {
+                if (chain[i] == null || chain[i].Index != i)
                     return false;
-                }
+
+                if (!ValidBlock(chain[i], chain.Take(i).ToList()))
+                    return false;
             }
+
             return true;
         }
 
@@ -309,9 +317,9 @@ namespace Blockchain.Service
                 return;
             }
         }
-        public List<Transaction>? FindTransactionByUser(string user, string filter="all")
+        public List<Transaction>? FindTransactionByUser(string user, string filter = "all")
         {
-            if (filter=="all")
+            if (filter == "all")
             {
                 List<Transaction> transactions = Chain.SelectMany(b => b.Transaction).Where(t => t.From == user || t.To == user).ToList();
                 return transactions;
@@ -521,35 +529,100 @@ namespace Blockchain.Service
 
         private bool ValidBlock(Block block, List<Block> chain)
         {
-            if (block == null || block.Transaction == null || block.Transaction.Count == 0)
+            if (block == null)
             {
+                Console.WriteLine("Validation failed: block is null");
                 return false;
             }
-            if (!ValidBlockTransactions(block.Transaction, Chain, Mempool.Pending.ToList()))
+
+            if (block.Transaction == null || block.Transaction.Count == 0)
             {
+                Console.WriteLine("Validation failed: transactions are empty");
                 return false;
             }
-            var lastBlock = chain.Last();
-            if (lastBlock.Hash != block.PreviousHash)
+
+            if (chain == null || chain.Count == 0)
             {
+                Console.WriteLine("Validation failed: local chain is empty");
                 return false;
             }
-            if(block.Hash.Substring(0, block.DifficultyAtMining) != new string('0', block.DifficultyAtMining))
+
+            if (block.Index != chain.Last().Index + 1)
             {
+                Console.WriteLine($"Validation failed: Index. Expected {chain.Last().Index + 1}, got {block.Index}");
                 return false;
             }
+
+            if (!ValidBlockTransactions(block.Transaction, chain, new List<Transaction>()))
+            {
+                Console.WriteLine("Validation failed: transactions");
+                return false;
+            }
+
+            if (block.DifficultyAtMining < 1 ||
+                block.DifficultyAtMining > block.Hash.Length ||
+                !block.Hash.StartsWith(new string('0', block.DifficultyAtMining)))
+            {
+                Console.WriteLine("Validation failed: Proof of Work");
+                return false;
+            }
+
+            if (block.Hash != _hashingService.ComputeBlockHash(block))
+            {
+                Console.WriteLine("Validation failed: block hash");
+                return false;
+            }
+
             if (block.MerkleRoot != _merkleService.ComputeMerkleRoot(block.Transaction))
             {
+                Console.WriteLine("Validation failed: MerkleRoot");
                 return false;
             }
+
             return true;
         }
 
         public bool TryAbbBlock(Block block)
         {
+            if (block == null)
+            {
+                Console.WriteLine("Received null block.");
+                return false;
+            }
+
+            if (Chain.Any(b => b.Hash == block.Hash))
+            {
+                Console.WriteLine($"Block {block.Index} already exists. Duplicate ignored.");
+
+                return true;
+            }
+
+            var lastBlock = Chain.LastOrDefault();
+
+            if (lastBlock == null)
+            {
+                Console.WriteLine("Blockchain is empty.");
+                return false;
+            }
+
+            if (block.PreviousHash != lastBlock.Hash)
+            {
+                Console.WriteLine($"Block {block.Index} rejected: PreviousHash does not match the chain tip.");
+
+                return false;
+            }
+
+            if (block.Index != lastBlock.Index + 1)
+            {
+                Console.WriteLine($"Block {block.Index} rejected: incorrect block index.");
+
+                return false;
+            }
+
             if (!ValidBlock(block, Chain))
             {
-                Console.WriteLine("Block rejected!");
+                Console.WriteLine($"Block {block.Index} rejected: validation failed.");
+
                 return false;
             }
 
@@ -559,37 +632,49 @@ namespace Blockchain.Service
 
             RevalidateMempool();
 
+            Console.WriteLine($"Block {block.Index} successfully added.");
+
             return true;
         }
+
         public bool TryReplaceChane(List<Block> newChain)
         {
-            if(newChain == null || newChain.Count <= Chain.Count)
-            {
+            if (newChain == null || newChain.Count == 0 || newChain.Any(b => b == null))
                 return false;
-            }
 
-            var mychainWork = GetChainWork(Chain);
-            var newChainWork = GetChainWork(newChain);
-            if(newChainWork <= mychainWork)
+            lock (this)
             {
-                return false;
+                var myChainWork = GetChainWork(Chain);
+                var newChainWork = GetChainWork(newChain);
+
+                if (newChainWork <= myChainWork)
+                {
+                    return false;
+                }
+
+                if (!IsChainValid(newChain))
+                {
+                    return false;
+                }
+
+                var transactions = Mempool.Pending
+                    .Concat(Chain.SelectMany(b => b.Transaction ?? new List<Transaction>()))
+                    .Where(t => t != null && !t.isCoinBase)
+                    .DistinctBy(t => t.Id)
+                    .ToList();
+
+                Chain = new List<Block>(newChain);
+
+                Mempool.RemoveTransaction(Mempool.Pending.ToList());
+
+                foreach (var transaction in transactions)
+                    AddTransaction(transaction);
+
+                RevalidateMempool();
+
+                Console.WriteLine("Blockchain successfully replaced.");
+                return true;
             }
-
-            if (!IsChainValid(newChain))
-            {
-                return false;
-            }
-
-            var transactions = Mempool.Pending.Concat(Chain.SelectMany(b => b.Transaction)).Where(t => !t.isCoinBase).DistinctBy(t => t.Id).ToList();
-
-            Chain = new List<Block>(newChain);
-            Mempool.RemoveTransaction(Mempool.Pending.ToList());
-            foreach(var item in transactions)
-            {
-                Mempool.AddTransaction(item);
-            }
-
-            return true;
         }
 
         public void RevalidateMempool()
@@ -625,6 +710,115 @@ namespace Blockchain.Service
                 totalWork += BigInteger.Pow(16, block.DifficultyAtMining);
             }
             return totalWork;
+        }
+
+        public (string Status, Transaction? Transaction, Block? Block, int Confirmations) FindTransaction(string transactionId)
+        {
+            for (int i = 0; i < Chain.Count; i++)
+            {
+                var block = Chain[i];
+
+                var transaction = block.Transaction?.FirstOrDefault(t => t.Id == transactionId);
+
+                if (transaction != null)
+                {
+                    return (
+                        "Confirmed",
+                        transaction,
+                        block,
+                        Chain.Count - i
+                    );
+                }
+            }
+
+            var pending = Mempool.Pending.FirstOrDefault(t => t.Id == transactionId);
+
+            if (pending != null)
+            {
+                return ("Pending", pending, null, 0);
+            }
+
+            return ("Not found", null, null, 0);
+        }
+
+        public MerkleProofResponse? GetMerkleProof(string transactionId)
+        {
+            for (int i = 0; i < Chain.Count; i++)
+            {
+                var block = Chain[i];
+
+                var transactions = block.Transaction;
+
+                if (transactions == null)
+                    continue;
+
+                int transactionIndex = transactions.FindIndex(
+                    t => t.Id == transactionId);
+
+                if (transactionIndex < 0)
+                    continue;
+
+                var proof = _merkleService.BuildMerkleProof(transactions, transactionId);
+
+                return new MerkleProofResponse
+                {
+                    Found = true,
+                    TransactionId = transactionId,
+                    Transaction = transactions[transactionIndex],
+                    BlockIndex = block.Index,
+                    MerkleRoot = block.MerkleRoot,
+                    Proof = proof
+                };
+            }
+
+            return new MerkleProofResponse
+            {
+                Found = false,
+                TransactionId = transactionId,
+                Message = "Transaction not found in blockchain."
+            };
+        }
+
+        public bool VerifyRemoteMerkleProof(MerkleProofResponse response, out string message)
+        {
+            if (!response.Found || response.Transaction == null)
+            {
+                message = "Merkle proof was not found.";
+                return false;
+            }
+
+            var localBlock = Chain.FirstOrDefault(
+                b => b.Index == response.BlockIndex);
+
+            if (localBlock == null)
+            {
+                message = "Corresponding block is missing in local blockchain.";
+                return false;
+            }
+
+            if (!IsChainValid(Chain))
+            {
+                message = "Local blockchain is invalid.";
+                return false;
+            }
+
+            if (localBlock.MerkleRoot != response.MerkleRoot)
+            {
+                message = "Merkle Root does not match local block.";
+                return false;
+            }
+
+            if (response.Transaction.Id != response.TransactionId)
+            {
+                message = "Transaction ID mismatch.";
+                return false;
+            }
+
+            bool valid = _merkleService.VerifyMerkleProof(response.Transaction, response.Proof, localBlock.MerkleRoot);
+
+            message = valid ? "Merkle proof is VALID." : "Merkle proof is INVALID.";
+
+            return valid;
         }
     }
 }

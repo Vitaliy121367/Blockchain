@@ -63,6 +63,7 @@ namespace Blockchain.Service
                         PreviousHash = block.PreviousHash,
                         TimeStamp = block.TimeStamp,
                         Transaction = block.Transaction,
+                        MerkleRoot = block.MerkleRoot,   
                         Nonce = nonce,
                         DifficultyAtMining = block.DifficultyAtMining
                     };

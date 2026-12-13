@@ -8,6 +8,7 @@ namespace Blockchain.Models
     {
         public string Hash { get; set; }
         public bool IsLeft { get; set; }
+        public MerkleProofStep() { }
 
         public MerkleProofStep(string hash, bool isLeft)
         {

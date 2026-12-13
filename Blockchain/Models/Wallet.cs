@@ -26,5 +26,9 @@ namespace Blockchain.Models
             ecdsa.ImportECPrivateKey(PrivateKey, out _);
             return ecdsa.SignData(data, HashAlgorithmName.SHA256);
         }
+        public byte[] ExportPrivateKey()
+        {
+            return PrivateKey.ToArray();
+        }
     }
 }
